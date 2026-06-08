@@ -1,0 +1,758 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover"/>
+  <meta name="theme-color" content="#07111f"/>
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="Вода"/>
+  <link rel="manifest" href="./manifest.json"/>
+  <link rel="apple-touch-icon" href="./icon-192.png"/>
+  <title>Трекер воды</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:      #07111f;
+      --surface: #0c1e35;
+      --card:    #102040;
+      --rim:     rgba(80,160,220,.15);
+      --water:   #38bdf8;
+      --water2:  #0ea5e9;
+      --text:    #ddeeff;
+      --muted:   #4d7a99;
+      --dim:     #1e3a55;
+      --danger:  #f87171;
+      --safe:    env(safe-area-inset-bottom, 0px);
+    }
+
+    html, body {
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, 'Helvetica Neue', Arial, sans-serif;
+      overscroll-behavior: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      display: flex;
+      flex-direction: column;
+      min-height: 100dvh;
+    }
+
+    /* ── HEADER ── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 20px 12px;
+      flex-shrink: 0;
+    }
+
+    .hdr-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .hdr-title {
+      font-size: .8rem;
+      font-weight: 600;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .hdr-date {
+      font-size: .95rem;
+      color: var(--text);
+      font-weight: 400;
+    }
+
+    .goal-pill {
+      background: var(--card);
+      border: 1px solid var(--rim);
+      border-radius: 20px;
+      padding: 7px 14px;
+      font-size: .78rem;
+      color: var(--water);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      letter-spacing: .02em;
+      transition: background .15s;
+    }
+    .goal-pill:active { background: var(--dim); }
+    .goal-pill svg { opacity: .6; }
+
+    /* ── MAIN ── */
+    main {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 8px 20px max(20px, var(--safe));
+      gap: 0;
+      overflow-y: auto;
+    }
+
+    /* ── GLASS ZONE ── */
+    .glass-zone {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 16px 0 24px;
+      gap: 0;
+      flex-shrink: 0;
+    }
+
+    .glass-wrap {
+      width: min(140px, 38vw);
+      filter: drop-shadow(0 4px 24px rgba(56,189,248,.18));
+    }
+    .glass-wrap svg { width: 100%; height: auto; display: block; overflow: visible; }
+
+    #water-rect {
+      transition: height .7s cubic-bezier(.16,1,.3,1),
+                  y      .7s cubic-bezier(.16,1,.3,1);
+    }
+
+    /* ── COUNTER ── */
+    .counter {
+      margin-top: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .counter-nums {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+    }
+
+    .counter-cur {
+      font-size: 2.8rem;
+      font-weight: 300;
+      color: var(--text);
+      line-height: 1;
+      letter-spacing: -.02em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .counter-slash {
+      font-size: 1.2rem;
+      color: var(--dim);
+      font-weight: 300;
+    }
+
+    .counter-goal {
+      font-size: 1.1rem;
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    .counter-unit {
+      font-size: .75rem;
+      color: var(--muted);
+      margin-left: 2px;
+    }
+
+    /* progress bar */
+    .prog-track {
+      width: min(240px, 62vw);
+      height: 3px;
+      background: var(--dim);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 12px;
+    }
+
+    .prog-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--water2), var(--water));
+      border-radius: 3px;
+      transition: width .7s cubic-bezier(.16,1,.3,1);
+      width: 0%;
+    }
+
+    .prog-pct {
+      margin-top: 5px;
+      font-size: .68rem;
+      color: var(--muted);
+      letter-spacing: .06em;
+    }
+
+    /* ── ADD SECTION ── */
+    .add-section {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .section-label {
+      font-size: .65rem;
+      color: var(--muted);
+      letter-spacing: .12em;
+      text-transform: uppercase;
+      padding: 0 2px;
+    }
+
+    /* pill buttons row */
+    .pill-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .pill-btn {
+      flex: 1;
+      background: var(--card);
+      border: 1px solid var(--rim);
+      border-radius: 10px;
+      color: var(--text);
+      cursor: pointer;
+      padding: 10px 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: .9rem;
+      font-weight: 500;
+      letter-spacing: .01em;
+      transition: background .12s, transform .08s, border-color .12s;
+      -webkit-user-select: none;
+      user-select: none;
+      white-space: nowrap;
+    }
+    .pill-btn:active {
+      background: var(--dim);
+      transform: scale(.96);
+      border-color: rgba(56,189,248,.3);
+    }
+
+    .pill-dot {
+      width: 6px; height: 6px;
+      border-radius: 50%;
+      background: var(--water);
+      opacity: .55;
+      flex-shrink: 0;
+    }
+
+    /* extra row */
+    .extra-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .extra-btn {
+      flex: 1;
+      background: none;
+      border: 1px solid var(--rim);
+      border-radius: 10px;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 9px 10px;
+      font-size: .8rem;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: background .12s, color .12s, transform .08s;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    .extra-btn:active { background: var(--dim); transform: scale(.96); color: var(--text); }
+
+    .extra-btn.custom { border-style: dashed; }
+
+    .history-badge {
+      background: var(--water2);
+      color: #020d18;
+      border-radius: 8px;
+      padding: 1px 6px;
+      font-size: .65rem;
+      font-weight: 700;
+      display: none;
+      line-height: 1.4;
+    }
+
+    /* ── DIVIDER ── */
+    .divider {
+      height: 1px;
+      background: var(--rim);
+      margin: 20px 0;
+      flex-shrink: 0;
+    }
+
+    /* ── MODAL ── */
+    .modal-overlay {
+      position: fixed; inset: 0;
+      background: rgba(4,9,16,.88);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .2s;
+    }
+    .modal-overlay.open { opacity: 1; pointer-events: all; }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--rim);
+      border-bottom: none;
+      border-radius: 18px 18px 0 0;
+      padding: 20px 20px max(20px, var(--safe));
+      width: 100%;
+      max-width: 460px;
+      transform: translateY(24px);
+      transition: transform .25s cubic-bezier(.16,1,.3,1);
+    }
+    .modal-overlay.open .modal { transform: translateY(0); }
+
+    .modal-handle {
+      width: 36px; height: 3px;
+      background: var(--dim);
+      border-radius: 3px;
+      margin: 0 auto 18px;
+    }
+
+    .modal h2 {
+      font-size: .9rem;
+      font-weight: 600;
+      letter-spacing: .04em;
+      color: var(--text);
+      margin-bottom: 14px;
+    }
+
+    .modal input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--rim);
+      border-radius: 10px;
+      color: var(--text);
+      font-size: 1.4rem;
+      font-weight: 300;
+      padding: 12px 14px;
+      outline: none;
+      font-variant-numeric: tabular-nums;
+      transition: border-color .15s;
+      letter-spacing: .02em;
+    }
+    .modal input:focus { border-color: var(--water2); }
+
+    .modal-hint {
+      font-size: .68rem;
+      color: var(--muted);
+      margin: 6px 0 14px;
+      letter-spacing: .02em;
+    }
+
+    .modal-actions { display: flex; gap: 8px; }
+
+    .btn-ok {
+      flex: 1;
+      padding: 13px;
+      border: none;
+      border-radius: 10px;
+      font-size: .88rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--water2);
+      color: #03111e;
+      transition: opacity .15s;
+    }
+    .btn-ok:active { opacity: .7; }
+
+    .btn-cancel {
+      flex: 1;
+      padding: 13px;
+      border: 1px solid var(--rim);
+      border-radius: 10px;
+      font-size: .88rem;
+      cursor: pointer;
+      background: none;
+      color: var(--muted);
+      transition: background .15s;
+    }
+    .btn-cancel:active { background: var(--dim); }
+
+    /* log */
+    .log-scroll {
+      max-height: 52vh;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin-bottom: 14px;
+    }
+
+    .log-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 12px;
+      background: var(--card);
+      border: 1px solid var(--rim);
+      border-radius: 9px;
+      animation: fadein .15s ease;
+    }
+    @keyframes fadein {
+      from { opacity: 0; transform: translateY(-4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .log-time { font-size: .68rem; color: var(--muted); min-width: 38px; letter-spacing: .03em; }
+    .log-ml   { font-size: .88rem; color: var(--text); flex: 1; }
+    .log-dot  { width: 4px; height: 4px; border-radius: 50%; background: var(--water2); opacity: .5; }
+
+    .log-del {
+      background: none;
+      border: 1px solid var(--rim);
+      color: var(--muted);
+      font-size: .75rem;
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 6px;
+      line-height: 1;
+      transition: color .12s, background .12s, border-color .12s;
+      flex-shrink: 0;
+    }
+    .log-del:active {
+      color: var(--danger);
+      background: rgba(248,113,113,.1);
+      border-color: rgba(248,113,113,.3);
+    }
+
+    .empty-log {
+      text-align: center;
+      color: var(--muted);
+      font-size: .82rem;
+      padding: 24px 0;
+    }
+
+    /* ── TOAST ── */
+    #toast {
+      position: fixed;
+      bottom: calc(14px + var(--safe));
+      left: 50%;
+      transform: translateX(-50%) translateY(12px);
+      background: var(--card);
+      border: 1px solid var(--rim);
+      color: var(--text);
+      padding: 9px 18px;
+      border-radius: 16px;
+      font-size: .78rem;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .2s, transform .2s;
+      white-space: nowrap;
+      z-index: 200;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @keyframes wave-move {
+      from { transform: translateX(0); }
+      to   { transform: translateX(-50%); }
+    }
+    .wave-anim { animation: wave-move 3.2s linear infinite; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="hdr-left">
+    <div class="hdr-title">Трекер воды</div>
+    <div class="hdr-date" id="hdr-date"></div>
+  </div>
+  <button class="goal-pill" onclick="openGoalModal()">
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+      <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>
+    </svg>
+    <span id="hdr-goal">2000 мл</span>
+  </button>
+</header>
+
+<main>
+
+  <!-- GLASS + COUNTER -->
+  <div class="glass-zone">
+
+    <div class="glass-wrap">
+      <svg viewBox="0 0 200 260" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <clipPath id="gc">
+            <polygon points="32,20 168,20 150,242 50,242"/>
+          </clipPath>
+          <linearGradient id="wg" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#7dd3fc"/>
+            <stop offset="100%" stop-color="#0369a1"/>
+          </linearGradient>
+          <linearGradient id="gg" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%"   stop-color="rgba(255,255,255,.05)"/>
+            <stop offset="45%"  stop-color="rgba(255,255,255,.01)"/>
+            <stop offset="100%" stop-color="rgba(255,255,255,.05)"/>
+          </linearGradient>
+        </defs>
+
+        <!-- water -->
+        <g clip-path="url(#gc)">
+          <rect id="water-rect" x="32" y="242" width="136" height="0" fill="url(#wg)" opacity=".88"/>
+          <!-- wave -->
+          <g class="wave-anim">
+            <path id="wave-path" fill="rgba(125,211,252,0.28)"/>
+          </g>
+        </g>
+
+        <!-- glass body -->
+        <polygon points="32,20 168,20 150,242 50,242"
+                 fill="url(#gg)" stroke="rgba(100,180,240,.28)" stroke-width="2"/>
+
+        <!-- rim -->
+        <rect x="28" y="16" width="144" height="9" rx="4"
+              fill="rgba(120,200,255,.12)" stroke="rgba(100,180,240,.35)" stroke-width="1.5"/>
+
+        <!-- shine left -->
+        <polygon points="42,32 57,32 48,90" fill="rgba(255,255,255,.05)"/>
+
+        <!-- tick marks -->
+        <line x1="152" y1="82"  x2="160" y2="82"  stroke="rgba(100,180,240,.18)" stroke-width="1"/>
+        <line x1="150" y1="132" x2="158" y2="132" stroke="rgba(100,180,240,.18)" stroke-width="1"/>
+        <line x1="148" y1="182" x2="156" y2="182" stroke="rgba(100,180,240,.18)" stroke-width="1"/>
+      </svg>
+    </div>
+
+    <div class="counter">
+      <div class="counter-nums">
+        <span class="counter-cur" id="cnt-cur">0</span>
+        <span class="counter-slash">/</span>
+        <span class="counter-goal" id="cnt-goal">2000</span>
+        <span class="counter-unit">мл</span>
+      </div>
+      <div class="prog-track">
+        <div class="prog-fill" id="prog-fill"></div>
+      </div>
+      <div class="prog-pct" id="prog-pct">0%</div>
+    </div>
+
+  </div>
+
+  <div class="divider"></div>
+
+  <!-- ADD SECTION -->
+  <div class="add-section">
+    <div class="section-label">Добавить</div>
+
+    <div class="pill-row">
+      <button class="pill-btn" onclick="addWater(200)">
+        <span class="pill-dot"></span>200 мл
+      </button>
+      <button class="pill-btn" onclick="addWater(250)">
+        <span class="pill-dot"></span>250 мл
+      </button>
+      <button class="pill-btn" onclick="addWater(300)">
+        <span class="pill-dot"></span>300 мл
+      </button>
+    </div>
+
+    <div class="extra-row">
+      <button class="extra-btn custom" onclick="openCustomModal()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+        Своё
+      </button>
+      <button class="extra-btn" onclick="openHistoryModal()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>
+        </svg>
+        История
+        <span class="history-badge" id="history-badge"></span>
+      </button>
+    </div>
+
+  </div>
+
+</main>
+
+<!-- MODAL: своё -->
+<div class="modal-overlay" id="modal-custom" onclick="if(event.target===this)closeCustomModal()">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2>Свой объём</h2>
+    <input type="number" id="custom-input" placeholder="0" min="1" max="5000"
+           inputmode="numeric" onkeydown="if(event.key==='Enter')confirmCustom()"/>
+    <div class="modal-hint">от 1 до 5000 мл</div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeCustomModal()">Отмена</button>
+      <button class="btn-ok" onclick="confirmCustom()">Добавить</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: цель -->
+<div class="modal-overlay" id="modal-goal" onclick="if(event.target===this)closeGoalModal()">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2>Дневная цель</h2>
+    <input type="number" id="goal-input" placeholder="2000" min="100" max="10000"
+           inputmode="numeric" onkeydown="if(event.key==='Enter')confirmGoal()"/>
+    <div class="modal-hint">рекомендуется 1500–3000 мл</div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeGoalModal()">Отмена</button>
+      <button class="btn-ok" onclick="confirmGoal()">Сохранить</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: история -->
+<div class="modal-overlay" id="modal-history" onclick="if(event.target===this)closeHistoryModal()">
+  <div class="modal">
+    <div class="modal-handle"></div>
+    <h2>История сегодня</h2>
+    <div class="log-scroll" id="log-list"></div>
+    <button class="btn-cancel" style="width:100%;padding:13px" onclick="closeHistoryModal()">Закрыть</button>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+const KEY = 'water-tracker';
+let state = load();
+
+function load() {
+  try {
+    const p = JSON.parse(localStorage.getItem(KEY) || '');
+    if (p.day !== today()) { p.log = []; p.day = today(); }
+    return p;
+  } catch(_) {}
+  return { goal: 2000, log: [], day: today() };
+}
+
+function save()  { state.day = today(); localStorage.setItem(KEY, JSON.stringify(state)); }
+function today() { return new Date().toISOString().slice(0, 10); }
+function total() { return state.log.reduce((s, e) => s + e.ml, 0); }
+
+// header date
+;(function() {
+  const d = new Date();
+  const days   = ['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
+  const months = ['января','февраля','марта','апреля','мая','июня',
+                  'июля','августа','сентября','октября','ноября','декабря'];
+  document.getElementById('hdr-date').textContent =
+    `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]}`;
+})();
+
+// ── RENDER ──
+function render() {
+  const t   = total();
+  const pct = Math.min(t / state.goal, 1);
+
+  // glass
+  const GTOP = 24, GBTM = 240;
+  const fH = Math.round((GBTM - GTOP) * pct);
+  const fY = GBTM - fH;
+  document.getElementById('water-rect').setAttribute('height', fH);
+  document.getElementById('water-rect').setAttribute('y', fY);
+
+  // wave
+  if (fH > 0) {
+    const wY = fY - 3;
+    let d = `M 0 ${wY}`;
+    for (let x = 0; x <= 400; x += 2)
+      d += ` L ${x} ${wY + 4 * Math.sin(x / 90 * Math.PI * 2)}`;
+    d += ` L 400 ${GBTM} L 0 ${GBTM} Z`;
+    document.getElementById('wave-path').setAttribute('d', d);
+  }
+
+  // counter
+  document.getElementById('cnt-cur').textContent  = t;
+  document.getElementById('cnt-goal').textContent = state.goal;
+  document.getElementById('prog-fill').style.width = (pct * 100).toFixed(1) + '%';
+  document.getElementById('prog-pct').textContent  = Math.round(pct * 100) + '%';
+  document.getElementById('hdr-goal').textContent  = state.goal + ' мл';
+
+  // badge
+  const b = document.getElementById('history-badge');
+  if (state.log.length > 0) { b.textContent = state.log.length; b.style.display = 'inline'; }
+  else b.style.display = 'none';
+}
+
+function renderLog() {
+  const el = document.getElementById('log-list');
+  if (!state.log.length) {
+    el.innerHTML = '<div class="empty-log">Записей пока нет</div>';
+    return;
+  }
+  const max = Math.max(...state.log.map(e => e.ml));
+  el.innerHTML = [...state.log].reverse().map((e, ri) => {
+    const i = state.log.length - 1 - ri;
+    return `<div class="log-item">
+      <span class="log-time">${e.time}</span>
+      <span class="log-ml">+${e.ml} мл</span>
+      <span class="log-dot"></span>
+      <button class="log-del" onclick="deleteEntry(${i})">✕</button>
+    </div>`;
+  }).join('');
+}
+
+// ── ACTIONS ──
+function addWater(ml) {
+  state.log.push({ ml, time: new Date().toTimeString().slice(0,5), ts: Date.now() });
+  save(); render();
+  showToast(`+${ml} мл`);
+  if (total() >= state.goal) setTimeout(() => showToast('Цель достигнута 🎉'), 550);
+}
+
+function deleteEntry(i) {
+  state.log.splice(i, 1);
+  save(); render(); renderLog();
+  showToast('Удалено');
+}
+
+// ── MODALS ──
+const open  = id => document.getElementById(id).classList.add('open');
+const close = id => document.getElementById(id).classList.remove('open');
+
+function openCustomModal()  { open('modal-custom');  setTimeout(() => document.getElementById('custom-input').focus(), 60); }
+function closeCustomModal() { close('modal-custom'); document.getElementById('custom-input').value = ''; }
+function confirmCustom() {
+  const v = parseInt(document.getElementById('custom-input').value);
+  if (!v || v < 1 || v > 5000) { showToast('От 1 до 5000 мл'); return; }
+  closeCustomModal(); addWater(v);
+}
+
+function openGoalModal()  { document.getElementById('goal-input').value = state.goal; open('modal-goal'); setTimeout(() => document.getElementById('goal-input').focus(), 60); }
+function closeGoalModal() { close('modal-goal'); }
+function confirmGoal() {
+  const v = parseInt(document.getElementById('goal-input').value);
+  if (!v || v < 100 || v > 10000) { showToast('От 100 до 10000 мл'); return; }
+  state.goal = v; save(); closeGoalModal(); render();
+  showToast('Цель обновлена');
+}
+
+function openHistoryModal()  { renderLog(); open('modal-history'); }
+function closeHistoryModal() { close('modal-history'); }
+
+// ── TOAST ──
+let _tt;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(_tt); _tt = setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+render();
+
+if ('serviceWorker' in navigator)
+  navigator.serviceWorker.register('./sw.js').catch(() => {});
+</script>
+</body>
+</html>
